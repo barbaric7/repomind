@@ -4,6 +4,7 @@ from app.models.github import CloneRequest
 from app.services.github_service import clone_repository
 from pathlib import Path
 from app.services.file_service import build_tree
+from app.services.repository_analyzer import RepositoryAnalyzer
 
 router = APIRouter(
     prefix="/github",
@@ -33,3 +34,16 @@ def get_repository_tree(repo_name: str):
         }
 
     return build_tree(repo_path)
+
+@router.get("/analyze/{repo_name}")
+def analyze_repository(repo_name: str):
+
+    result = RepositoryAnalyzer.analyze_python_repository(
+        f"repos/{repo_name}"
+    )
+
+    return {
+        "functions": len(result["functions"]),
+        "classes": len(result["classes"]),
+        "imports": len(result["imports"]),
+    }

@@ -1,0 +1,37 @@
+from pathlib import Path
+
+from app.parsers.python_parser import PythonParser
+
+
+class RepositoryAnalyzer:
+
+    @staticmethod
+    def analyze_python_repository(repo_path: str | Path):
+
+        repo_path = Path(repo_path)
+
+        parser = PythonParser()
+
+        result = {
+            "functions": [],
+            "classes": [],
+            "imports": [],
+        }
+
+        for file_path in repo_path.rglob("*.py"):
+
+            tree = parser.parse(file_path)
+
+            result["functions"].extend(
+                parser.extract_functions(tree, file_path)
+            )
+
+            result["classes"].extend(
+                parser.extract_classes(tree, file_path)
+            )
+
+            result["imports"].extend(
+                parser.extract_imports(tree, file_path)
+            )
+
+        return result
