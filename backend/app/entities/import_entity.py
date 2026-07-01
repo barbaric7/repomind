@@ -8,6 +8,12 @@ class ImportEntity(BaseEntity):
 
     module: str
 
+    symbol: str | None
+
     alias: str | None
+
+    is_relative: bool
+
+    level: int
 
     file_path: str

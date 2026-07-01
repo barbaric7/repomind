@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.entities.base_entity import BaseEntity
 
@@ -15,3 +15,9 @@ class FunctionEntity(BaseEntity):
     start_line: int
 
     end_line: int
+
+    parameters: list[str] = field(default_factory=list)
+
+    class_name: str | None = None
+
+    return_type: str | None = None

@@ -1,26 +1,33 @@
+from pathlib import Path
+
 from fastapi import APIRouter
 
-from app.models.github import CloneRequest
-from app.services.github_service import clone_repository
-from pathlib import Path
 from app.services.file_service import build_tree
+from app.services.github_service import clone_repository
 from app.services.repository_analyzer import RepositoryAnalyzer
+from app.models.github import CloneRequest
+from app.services.code_service import CodeService
+from fastapi import HTTPException
+from app.services.analysis_service import AnalysisService
 
-router = APIRouter(
-    prefix="/github",
-    tags=["GitHub"]
-)
+router = APIRouter(prefix="/github", tags=["GitHub"])
 
 
 @router.post("/clone")
-def clone_repo(request: CloneRequest):
+def clone_repo(repo: CloneRequest):
 
-    path = clone_repository(request.url)
+    path = clone_repository(repo.url)
 
     return {
         "status": "success",
-        "path": path
+        "path": path,
     }
+
+
+@router.get("/analyze/{repo_name}")
+def analyze_repository(repo_name: str):
+
+    return AnalysisService.analyze(repo_name)
 
 
 @router.get("/tree/{repo_name}")
@@ -33,17 +40,25 @@ def get_repository_tree(repo_name: str):
             "error": "Repository not found"
         }
 
-    return build_tree(repo_path)
-
-@router.get("/analyze/{repo_name}")
-def analyze_repository(repo_name: str):
-
-    result = RepositoryAnalyzer.analyze_python_repository(
-        f"repos/{repo_name}"
-    )
-
     return {
-        "functions": len(result["functions"]),
-        "classes": len(result["classes"]),
-        "imports": len(result["imports"]),
+        "tree": build_tree(repo_path)
     }
+
+@router.get("/file/{repo_name}")
+def get_file(repo_name: str, path: str):
+
+    try:
+        content = CodeService.read_file(
+            repo_name,
+            path,
+        )
+
+        return {
+            "content": content
+        }
+
+    except FileNotFoundError as e:
+        raise HTTPException(
+            status_code=404,
+            detail=str(e),
+        )

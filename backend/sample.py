@@ -1,11 +1,15 @@
 import os
+import sys
+
+from flask import Flask
+from pathlib import Path
 
 
 class UserService:
 
-    def login(self, username):
-        print(username)
+    def login(self, username: str) -> bool:
+        return True
 
 
-def logout():
+def logout() -> None:
     pass
