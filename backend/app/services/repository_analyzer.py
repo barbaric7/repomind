@@ -17,6 +17,8 @@ class RepositoryAnalyzer:
             "classes": [],
             "imports": [],
             "calls": [],
+            "variables": [],
+            "decorators": [],
         }
 
         for file_path in repo_path.rglob("*.py"):
@@ -36,6 +38,19 @@ class RepositoryAnalyzer:
             )
             result["calls"].extend(
                 parser.extract_calls(
+                    tree,
+                    file_path,
+                )
+            )
+            result["variables"].extend(
+                parser.extract_variables(
+                    tree,
+                    file_path,
+                )
+            )
+
+            result["decorators"].extend(
+                parser.extract_decorators(
                     tree,
                     file_path,
                 )

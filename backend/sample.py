@@ -1,18 +1,10 @@
-import os
+name = "RepoMind"
 
-
-def logout():
+@app.route("/")
+def home():
     pass
 
 
-def save():
-    logout()
-
-
-class UserService:
-
-    def login(self):
-
-        logout()
-
-        save()
+@login_required
+def dashboard():
+    pass

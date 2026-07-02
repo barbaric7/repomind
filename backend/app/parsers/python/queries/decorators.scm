@@ -1,0 +1,2 @@
+(decorator
+    (identifier) @decorator.name)

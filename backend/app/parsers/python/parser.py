@@ -143,3 +143,105 @@ class PythonParser(BaseParser):
         visit(tree.root_node)
 
         return calls
+    
+
+    def extract_variables(self, tree, file_path: Path):
+
+        query = QueryLoader.load(
+            "python",
+            "variables",
+        )
+
+        captures = QueryExecutor.execute(
+            self.language,
+            tree,
+            query,
+        )
+
+        variables = []
+
+        for node in captures.get(
+            "variable.name",
+            [],
+        ):
+
+            scope = "global"
+
+            parent = node.parent
+
+            while parent is not None:
+
+                if parent.type == "function_definition":
+                    scope = "local"
+                    break
+
+                if parent.type == "class_definition":
+                    scope = "class"
+                    break
+
+                parent = parent.parent
+
+            variables.append(
+                EntityBuilder.build_variable(
+                    node=node,
+                    scope=scope,
+                    file_path=file_path,
+                )
+            )
+
+        return variables
+    
+    def extract_decorators(self, tree, file_path: Path):
+
+        decorators = []
+
+        def visit(node):
+
+            if node.type == "decorated_definition":
+
+                target = "unknown"
+                decorator_node = None
+
+                for child in node.named_children:
+
+                    if child.type == "decorator":
+
+                        if child.named_children:
+
+                            first = child.named_children[0]
+
+                            if first.type == "identifier":
+                                decorator_node = first
+
+                            elif first.type == "call":
+
+                                function = first.child_by_field_name(
+                                    "function"
+                                )
+
+                                if function is not None:
+                                    decorator_node = function
+
+                    elif child.type == "function_definition":
+
+                        name = child.child_by_field_name("name")
+
+                        if name is not None:
+                            target = name.text.decode("utf-8")
+
+                if decorator_node is not None:
+
+                    decorators.append(
+                        EntityBuilder.build_decorator(
+                            node=decorator_node,
+                            target=target,
+                            file_path=file_path,
+                        )
+                    )
+
+            for child in node.named_children:
+                visit(child)
+
+        visit(tree.root_node)
+
+        return decorators
