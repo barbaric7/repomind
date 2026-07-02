@@ -62,3 +62,30 @@ def get_file(repo_name: str, path: str):
             status_code=404,
             detail=str(e),
         )
+    
+
+
+@router.get("/graph/{repo_name}")
+def graph(repo_name: str):
+
+        graph = AnalysisService.get_graph(
+            repo_name,
+        )
+
+        return {
+            "nodes": [
+                {
+                    "id": n.id,
+                    "type": n.type,
+                }
+                for n in graph.nodes
+            ],
+            "edges": [
+                {
+                    "source": e.source,
+                    "target": e.target,
+                    "relation": e.relation,
+                }
+                for e in graph.edges
+            ],
+        }
