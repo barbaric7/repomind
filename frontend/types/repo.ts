@@ -1,7 +1,7 @@
 /**
- * Types mirroring the backend API contracts exactly.
- * Do not add fields the backend doesn't return — see /github/clone and
- * /github/analyze/{repo_name} in the API docs.
+ * Types mirroring the backend API contracts.
+ * Backend is under active development — keep fields optional/defensive
+ * rather than assuming a frozen contract.
  */
 
 export interface CloneRepoRequest {
@@ -13,10 +13,14 @@ export interface CloneRepoResponse {
   path: string;
 }
 
-export interface AnalyzeRepoResponse {
-  functions: number;
-  classes: number;
-  imports: number;
+/** GET /github/analyze/{repo_name} — repository summary counts. */
+export interface RepoSummary {
+  functions?: number;
+  classes?: number;
+  imports?: number;
+  calls?: number;
+  variables?: number;
+  [key: string]: number | undefined;
 }
 
 export type AnalysisStatus =

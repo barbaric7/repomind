@@ -27,7 +27,7 @@ def clone_repo(repo: CloneRequest):
 @router.get("/analyze/{repo_name}")
 def analyze_repository(repo_name: str):
 
-    return AnalysisService.analyze(repo_name)
+    return AnalysisService.get_summary(repo_name)
 
 
 @router.get("/tree/{repo_name}")
@@ -72,13 +72,34 @@ def graph(repo_name: str):
             repo_name,
         )
 
+        def node_name(n):
+
+            data = n.data
+
+            if isinstance(data, str):
+                return data
+
+            name = getattr(data, "name", None)
+            if name:
+                return name
+
+            if isinstance(data, dict):
+                return (
+                    data.get("symbol")
+                    or data.get("module")
+                    or data.get("name")
+                )
+
+            return None
+
         return {
             "nodes": [
                 {
                     "id": n.id,
                     "type": n.type,
+                    "name": node_name(n),
                 }
-                for n in graph.nodes
+                for n in graph.nodes.values()
             ],
             "edges": [
                 {
