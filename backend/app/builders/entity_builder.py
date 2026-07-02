@@ -5,6 +5,7 @@ from tree_sitter import Node
 from app.entities.class_entity import ClassEntity
 from app.entities.function_entity import FunctionEntity
 from app.entities.import_entity import ImportEntity
+from app.entities.call_entity import CallEntity
 
 
 class EntityBuilder:
@@ -88,16 +89,31 @@ class EntityBuilder:
 
     @staticmethod
     def build_import(
-        node: Node,
-        file_path: str | Path,
-    ) -> ImportEntity:
+    node: Node,
+    file_path: str | Path,
+    symbol: str | None = None,
+    )-> ImportEntity:
 
         return ImportEntity(
             id=ImportEntity.generate_id(),
             module=node.text.decode("utf-8"),
-            symbol=None,
+            symbol=symbol,
             alias=None,
             is_relative=False,
             level=0,
+            file_path=str(file_path),
+        )
+    
+    @staticmethod
+    def build_call(
+        caller: str,
+        callee: str,
+        file_path: str | Path,
+    ):
+
+        return CallEntity(
+            id=CallEntity.generate_id(),
+            caller=caller,
+            callee=callee,
             file_path=str(file_path),
         )

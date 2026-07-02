@@ -1,0 +1,145 @@
+from pathlib import Path
+
+from tree_sitter import Parser
+from tree_sitter_language_pack import get_language
+
+from app.builders.entity_builder import EntityBuilder
+from app.parsers.base.base_parser import BaseParser
+from app.query_engine.query_executor import QueryExecutor
+from app.query_engine.query_loader import QueryLoader
+
+
+class PythonParser(BaseParser):
+
+    def __init__(self):
+        self.language = get_language("python")
+
+        self.parser = Parser()
+        self.parser.language = self.language
+
+    def parse(self, file_path: Path):
+        source = file_path.read_bytes()
+        return self.parser.parse(source)
+
+    def extract_functions(self, tree, file_path: Path):
+
+        query = QueryLoader.load("python", "functions")
+
+        captures = QueryExecutor.execute(
+            self.language,
+            tree,
+            query,
+        )
+
+        functions = []
+
+        for node in captures.get("function.name", []):
+            functions.append(
+                EntityBuilder.build_function(
+                    node=node,
+                    language="python",
+                    file_path=file_path,
+                )
+            )
+
+        return functions
+
+    def extract_classes(self, tree, file_path: Path):
+
+        query = QueryLoader.load("python", "classes")
+
+        captures = QueryExecutor.execute(
+            self.language,
+            tree,
+            query,
+        )
+
+        classes = []
+
+        for node in captures.get("class.name", []):
+            classes.append(
+                EntityBuilder.build_class(
+                    node=node,
+                    language="python",
+                    file_path=file_path,
+                )
+            )
+
+        return classes
+
+    def extract_imports(self, tree, file_path: Path):
+
+        imports = []
+
+        for node in tree.root_node.named_children:
+
+            if node.type == "import_statement":
+
+                module = node.child_by_field_name("name")
+
+                if module is not None:
+
+                    imports.append(
+                        EntityBuilder.build_import(
+                            node=module,
+                            file_path=file_path,
+                        )
+                    )
+
+            elif node.type == "import_from_statement":
+
+                module = node.child_by_field_name("module_name")
+
+                if module is None:
+                    continue
+
+                for child in node.named_children:
+
+                    if child == module:
+                        continue
+
+                    if child.type == "dotted_name":
+
+                        imports.append(
+                            EntityBuilder.build_import(
+                                node=module,
+                                file_path=file_path,
+                                symbol=child.text.decode("utf-8"),
+                            )
+                        )
+
+        return imports
+        
+    def extract_calls(self, tree, file_path: Path):
+
+        calls = []
+
+        def visit(node, current_function=None):
+
+            if node.type == "function_definition":
+
+                name_node = node.child_by_field_name("name")
+
+                if name_node is not None:
+                    current_function = name_node.text.decode("utf-8")
+
+            elif node.type == "call" and current_function is not None:
+
+                function = node.child_by_field_name("function")
+
+                if function is not None:
+
+                    calls.append(
+                        EntityBuilder.build_call(
+                            caller=current_function,
+                            callee=function.text.decode("utf-8"),
+                            file_path=file_path,
+                        )
+                    )
+
+            for child in node.named_children:
+                visit(child, current_function)
+
+        visit(tree.root_node)
+
+        return calls

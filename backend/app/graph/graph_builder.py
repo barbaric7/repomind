@@ -104,6 +104,33 @@ class GraphBuilder:
 
         # Temporary import -> class resolution
 
+                # Function call graph
+
+        for call in result["calls"]:
+
+            caller_node = function_nodes.get(
+                (
+                    call.file_path,
+                    call.caller,
+                )
+            )
+
+            callee_node = function_nodes.get(
+                (
+                    call.file_path,
+                    call.callee,
+                )
+            )
+
+            if caller_node and callee_node:
+
+                graph.add_edge(
+                    EdgeBuilder.calls(
+                        caller_node,
+                        callee_node,
+                    )
+                )
+
         for imp in result["imports"]:
 
             import_node = import_nodes[imp.id]

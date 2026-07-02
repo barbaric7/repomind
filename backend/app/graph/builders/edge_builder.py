@@ -38,3 +38,12 @@ class EdgeBuilder:
             target=target_node.id,
             relation="RESOLVES_TO",
         )
+    
+    @staticmethod
+    def calls(caller_node, callee_node):
+
+        return GraphEdge(
+            source=caller_node.id,
+            target=callee_node.id,
+            relation="CALLS",
+        )

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from app.parsers.python_parser import PythonParser
+from app.parsers.python.parser import PythonParser
 
 
 class RepositoryAnalyzer:
@@ -16,6 +16,7 @@ class RepositoryAnalyzer:
             "functions": [],
             "classes": [],
             "imports": [],
+            "calls": [],
         }
 
         for file_path in repo_path.rglob("*.py"):
@@ -32,6 +33,12 @@ class RepositoryAnalyzer:
 
             result["imports"].extend(
                 parser.extract_imports(tree, file_path)
+            )
+            result["calls"].extend(
+                parser.extract_calls(
+                    tree,
+                    file_path,
+                )
             )
 
         return result

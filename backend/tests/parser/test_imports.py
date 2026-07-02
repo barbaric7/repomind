@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from app.parsers.python_parser import PythonParser
+from app.parsers.python.parser import PythonParser
 
 parser = PythonParser()
 
