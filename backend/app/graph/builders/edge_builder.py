@@ -47,3 +47,21 @@ class EdgeBuilder:
             target=callee_node.id,
             relation="CALLS",
         )
+
+    @staticmethod
+    def inherits(child_node, parent_node):
+
+        return GraphEdge(
+            source=child_node.id,
+            target=parent_node.id,
+            relation="INHERITS",
+        )
+
+    @staticmethod
+    def has_attribute(class_node, attribute_node):
+
+        return GraphEdge(
+            source=class_node.id,
+            target=attribute_node.id,
+            relation="HAS_ATTRIBUTE",
+        )

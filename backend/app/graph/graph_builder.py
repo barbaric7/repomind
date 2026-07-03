@@ -148,4 +148,67 @@ class GraphBuilder:
                         )
                     )
 
+        # Inheritance — class -> INHERITS -> base class
+
+        classes_by_name = {}
+
+        for (file_path, class_name), class_node in class_nodes.items():
+            classes_by_name.setdefault(class_name, []).append(
+                (file_path, class_node)
+            )
+
+        for cls in result["classes"]:
+
+            child_node = class_nodes.get((cls.file_path, cls.name))
+
+            if child_node is None:
+                continue
+
+            for base in getattr(cls, "bases", []) or []:
+
+                base_name = base.split(".")[-1]
+
+                candidates = classes_by_name.get(base_name, [])
+
+                # Prefer a base declared in the same file, else first match.
+                parent_node = None
+
+                for candidate_path, candidate_node in candidates:
+                    if candidate_path == cls.file_path:
+                        parent_node = candidate_node
+                        break
+
+                if parent_node is None and candidates:
+                    parent_node = candidates[0][1]
+
+                if parent_node is not None and parent_node is not child_node:
+                    graph.add_edge(
+                        EdgeBuilder.inherits(
+                            child_node,
+                            parent_node,
+                        )
+                    )
+
+        # Attributes — class -> HAS_ATTRIBUTE -> attribute
+
+        for attribute in result.get("attributes", []):
+
+            class_node = class_nodes.get(
+                (attribute.file_path, attribute.class_name)
+            )
+
+            if class_node is None:
+                continue
+
+            attribute_node = NodeBuilder.attribute(attribute)
+
+            graph.add_node(attribute_node)
+
+            graph.add_edge(
+                EdgeBuilder.has_attribute(
+                    class_node,
+                    attribute_node,
+                )
+            )
+
         return graph

@@ -33,6 +33,15 @@ class NodeBuilder:
         )
 
     @staticmethod
+    def attribute(entity):
+
+        return GraphNode(
+            id=entity.id,
+            type="Attribute",
+            data=entity,
+        )
+
+    @staticmethod
     def imp(entity):
 
         return GraphNode(

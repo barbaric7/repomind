@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.entities.base_entity import BaseEntity
 
@@ -15,3 +15,9 @@ class ClassEntity(BaseEntity):
     start_line: int
 
     end_line: int
+
+    bases: list[str] = field(default_factory=list)
+
+    docstring: str | None = None
+
+    is_enum: bool = False

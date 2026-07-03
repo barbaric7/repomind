@@ -245,3 +245,70 @@ class PythonParser(BaseParser):
         visit(tree.root_node)
 
         return decorators
+
+    def extract_attributes(self, tree, file_path: Path):
+        """Extracts class attributes: self.x assignments and Class.attr."""
+
+        attributes = []
+        seen = set()
+
+        def enclosing_class(node):
+            parent = node.parent
+            while parent is not None:
+                if parent.type == "class_definition":
+                    name = parent.child_by_field_name("name")
+                    if name is not None:
+                        return name.text.decode("utf-8")
+                parent = parent.parent
+            return None
+
+        def visit(node):
+
+            if node.type == "assignment":
+
+                left = node.child_by_field_name("left")
+
+                if left is not None and left.type == "attribute":
+
+                    obj = left.child_by_field_name("object")
+                    attr = left.child_by_field_name("attribute")
+
+                    if obj is not None and attr is not None:
+
+                        obj_text = obj.text.decode("utf-8", errors="replace")
+                        attr_name = attr.text.decode("utf-8", errors="replace")
+
+                        if obj_text == "self":
+                            class_name = enclosing_class(node)
+                        elif obj_text[:1].isupper():
+                            # Class-level access like User.count
+                            class_name = obj_text
+                        else:
+                            class_name = None
+
+                        if class_name is not None:
+                            key = (str(file_path), class_name, attr_name)
+                            if key not in seen:
+                                seen.add(key)
+                                attributes.append(
+                                    EntityBuilder.build_attribute(
+                                        name=attr_name,
+                                        class_name=class_name,
+                                        node=attr,
+                                        file_path=file_path,
+                                    )
+                                )
+
+            for child in node.named_children:
+                visit(child)
+
+        visit(tree.root_node)
+
+        return attributes
+
+    def extract_module_docstring(self, tree) -> str | None:
+        """Returns the module-level docstring, if present."""
+
+        from app.builders.entity_builder import _extract_docstring
+
+        return _extract_docstring(tree.root_node)

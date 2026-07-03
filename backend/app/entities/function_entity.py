@@ -21,3 +21,7 @@ class FunctionEntity(BaseEntity):
     class_name: str | None = None
 
     return_type: str | None = None
+
+    docstring: str | None = None
+
+    is_async: bool = False
