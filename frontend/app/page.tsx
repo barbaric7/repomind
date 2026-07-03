@@ -113,7 +113,7 @@ export default function LandingPage() {
           </h1>
           <p className="mt-5 max-w-lg text-pretty text-[15px] leading-relaxed text-zinc-400">
             RepoMind transforms a GitHub repository into a structured
-            knowledge graph — browse the code, trace relationships and see
+            knowledge graph, browse the code, trace relationships and see
             the architecture at a glance.
           </p>
 
