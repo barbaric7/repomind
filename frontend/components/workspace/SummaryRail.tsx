@@ -1,17 +1,34 @@
 "use client";
 
-import { Braces, FileCode2, Import, PhoneCall, Shapes } from "lucide-react";
+import {
+  Braces,
+  Code,
+  FileCode2,
+  FolderTree,
+  Import,
+  Layers,
+  PhoneCall,
+  Shapes,
+  Variable,
+  Wand2,
+} from "lucide-react";
 import { useRepoSummary } from "@/hooks/useRepoQueries";
+import { isUnsupportedLanguage } from "@/lib/api/client";
 
 const SUMMARY_META: Record<
   string,
   { label: string; icon: typeof Braces }
 > = {
+  files: { label: "Files", icon: FileCode2 },
   functions: { label: "Functions", icon: Braces },
   classes: { label: "Classes", icon: Shapes },
   imports: { label: "Imports", icon: Import },
   calls: { label: "Calls", icon: PhoneCall },
-  files: { label: "Files", icon: FileCode2 },
+  variables: { label: "Variables", icon: Variable },
+  decorators: { label: "Decorators", icon: Wand2 },
+  attributes: { label: "Attributes", icon: Layers },
+  lines_of_code: { label: "Lines of code", icon: Code },
+  folders: { label: "Folders", icon: FolderTree },
 };
 
 export function SummaryRail({ repoName }: { repoName: string }) {
@@ -34,12 +51,25 @@ export function SummaryRail({ repoName }: { repoName: string }) {
         </div>
       )}
 
-      {error && (
-        <p className="px-1 text-xs leading-relaxed text-zinc-600">
-          Summary unavailable —{" "}
-          {error instanceof Error ? error.message : "analysis failed."}
-        </p>
-      )}
+      {error ? (
+        isUnsupportedLanguage(error) ? (
+          <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2.5">
+            <p className="text-xs font-medium text-amber-400">
+              {error.language
+                ? `${error.language} repository`
+                : "Unsupported repository"}
+            </p>
+            <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
+              {error.message}
+            </p>
+          </div>
+        ) : (
+          <p className="px-1 text-xs leading-relaxed text-zinc-600">
+            Summary unavailable —{" "}
+            {error instanceof Error ? error.message : "analysis failed."}
+          </p>
+        )
+      ) : null}
 
       {data && (
         <div className="space-y-1.5">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Background,
   Controls,
@@ -12,7 +12,9 @@ import {
 import "@xyflow/react/dist/style.css";
 import { Search } from "lucide-react";
 import { useRepoGraph } from "@/hooks/useRepoQueries";
+import { isUnsupportedLanguage } from "@/lib/api/client";
 import { PanelError, PanelLoader } from "@/components/shared/PanelState";
+import { UnsupportedLanguage } from "@/components/shared/UnsupportedLanguage";
 import { layoutGraph, nodeStyle, NODE_STYLES } from "./graph-utils";
 import { SymbolInspector } from "./SymbolInspector";
 import type { GraphNode } from "@/types/graph";
@@ -50,9 +52,11 @@ export function GraphCanvas({ repoName, active }: GraphCanvasProps) {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
   }, [rawNodes]);
 
-  // Pick sensible default filters once the graph arrives.
-  useEffect(() => {
-    if (rawNodes.length === 0 || enabledTypes !== null) return;
+  // Default filters, derived (no effect needed): large graphs start with
+  // the structural skeleton; small graphs show everything.
+  const effectiveTypes = useMemo(() => {
+    if (enabledTypes !== null) return enabledTypes;
+    if (rawNodes.length === 0) return null;
 
     if (rawNodes.length > MAX_RENDERED_NODES) {
       const structural = new Set(
@@ -60,20 +64,16 @@ export function GraphCanvas({ repoName, active }: GraphCanvasProps) {
           nodeTypes.some(([t]) => t === type)
         )
       );
-      setEnabledTypes(
-        structural.size > 0
-          ? structural
-          : new Set(nodeTypes.map(([type]) => type))
-      );
-    } else {
-      setEnabledTypes(new Set(nodeTypes.map(([type]) => type)));
+      if (structural.size > 0) return structural;
     }
-  }, [rawNodes, nodeTypes, enabledTypes]);
+
+    return new Set(nodeTypes.map(([type]) => type));
+  }, [enabledTypes, rawNodes, nodeTypes]);
 
   /** Filter + cap, then layout. Memoized — dagre is the expensive part. */
   const { nodes, edges } = useMemo(() => {
-    let filtered = enabledTypes
-      ? rawNodes.filter((node) => enabledTypes.has(node.type))
+    let filtered = effectiveTypes
+      ? rawNodes.filter((node) => effectiveTypes.has(node.type))
       : rawNodes;
 
     const trimmed = query.trim().toLowerCase();
@@ -92,7 +92,7 @@ export function GraphCanvas({ repoName, active }: GraphCanvasProps) {
     );
 
     return layoutGraph(filtered, visibleEdges);
-  }, [rawNodes, rawEdges, query, enabledTypes]);
+  }, [rawNodes, rawEdges, query, effectiveTypes]);
 
   /** Highlight the selected node and its direct neighbourhood. */
   const styledNodes = useMemo(() => {
@@ -121,21 +121,33 @@ export function GraphCanvas({ repoName, active }: GraphCanvasProps) {
     []
   );
 
-  const toggleType = useCallback((type: string) => {
-    setEnabledTypes((prev) => {
-      const next = new Set(prev ?? []);
-      if (next.has(type)) {
-        next.delete(type);
-      } else {
-        next.add(type);
-      }
-      return next;
-    });
-  }, []);
+  const toggleType = useCallback(
+    (type: string) => {
+      setEnabledTypes((prev) => {
+        // First interaction starts from the derived defaults.
+        const next = new Set(prev ?? effectiveTypes ?? []);
+        if (next.has(type)) {
+          next.delete(type);
+        } else {
+          next.add(type);
+        }
+        return next;
+      });
+    },
+    [effectiveTypes]
+  );
 
   if (isLoading) return <PanelLoader label="Building knowledge graph…" />;
 
   if (error) {
+    if (isUnsupportedLanguage(error)) {
+      return (
+        <UnsupportedLanguage
+          language={error.language}
+          message={error.message}
+        />
+      );
+    }
     return (
       <PanelError
         message={
@@ -152,8 +164,8 @@ export function GraphCanvas({ repoName, active }: GraphCanvasProps) {
   }
 
   const selectedNode = selectedId ? nodesById.get(selectedId) : null;
-  const totalMatching = enabledTypes
-    ? rawNodes.filter((node) => enabledTypes.has(node.type)).length
+  const totalMatching = effectiveTypes
+    ? rawNodes.filter((node) => effectiveTypes.has(node.type)).length
     : rawNodes.length;
 
   return (
@@ -174,7 +186,7 @@ export function GraphCanvas({ repoName, active }: GraphCanvasProps) {
           <div className="flex flex-wrap gap-1">
             {nodeTypes.map(([type, count]) => {
               const style = nodeStyle(type);
-              const isActive = enabledTypes?.has(type) ?? true;
+              const isActive = effectiveTypes?.has(type) ?? true;
               return (
                 <button
                   key={type}
@@ -215,7 +227,7 @@ export function GraphCanvas({ repoName, active }: GraphCanvasProps) {
         )}
 
         <ReactFlow
-          key={`${enabledTypes ? [...enabledTypes].join(",") : "all"}-${query}`}
+          key={`${effectiveTypes ? [...effectiveTypes].join(",") : "all"}-${query}`}
           nodes={styledNodes}
           edges={edges}
           onNodeClick={handleNodeClick}

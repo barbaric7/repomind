@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import {
   Bar,
   BarChart,
@@ -11,8 +10,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { useRepoGraph, useRepoSummary } from "@/hooks/useRepoQueries";
+import { useRepoStatistics } from "@/hooks/useRepoQueries";
+import { isUnsupportedLanguage } from "@/lib/api/client";
 import { PanelError, PanelLoader } from "@/components/shared/PanelState";
+import { UnsupportedLanguage } from "@/components/shared/UnsupportedLanguage";
 import { nodeStyle } from "@/components/graph/graph-utils";
 
 interface StatisticsPanelProps {
@@ -20,179 +21,253 @@ interface StatisticsPanelProps {
   active: boolean;
 }
 
-const SUMMARY_LABELS: Record<string, string> = {
+const METRIC_LABELS: Record<string, string> = {
+  files: "Files",
+  folders: "Folders",
   functions: "Functions",
   classes: "Classes",
   imports: "Imports",
   calls: "Calls",
   variables: "Variables",
-  files: "Files",
+  attributes: "Attributes",
+  decorators: "Decorators",
+  inheritance: "Inheritance",
+  lines_of_code: "Lines of code",
+  async_functions: "Async functions",
+  enums: "Enums",
 };
 
+const CHART_TOOLTIP = {
+  cursor: { fill: "rgba(255,255,255,0.03)" },
+  contentStyle: {
+    background: "#09090b",
+    border: "1px solid #27272a",
+    borderRadius: 8,
+    fontSize: 12,
+  },
+  labelStyle: { color: "#e4e4e7" },
+};
+
+function ChartCard({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
+      <h3 className="mb-4 text-xs font-medium uppercase tracking-wider text-zinc-500">
+        {title}
+      </h3>
+      {children}
+    </div>
+  );
+}
+
+/** Backed by GET /github/statistics — full metrics + 5 charts. */
 export function StatisticsPanel({ repoName, active }: StatisticsPanelProps) {
-  const summary = useRepoSummary(repoName);
-  const graph = useRepoGraph(repoName, active);
+  const { data, isLoading, error } = useRepoStatistics(repoName, active);
 
-  /** Node type distribution straight from the backend graph. */
-  const typeDistribution = useMemo(() => {
-    if (!graph.data) return [];
-    const counts = new Map<string, number>();
-    for (const node of graph.data.nodes) {
-      counts.set(node.type, (counts.get(node.type) ?? 0) + 1);
+  if (isLoading) return <PanelLoader label="Computing statistics…" />;
+
+  if (error) {
+    if (isUnsupportedLanguage(error)) {
+      return (
+        <UnsupportedLanguage
+          language={error.language}
+          message={error.message}
+        />
+      );
     }
-    return [...counts.entries()]
-      .map(([type, count]) => ({ type, count }))
-      .sort((a, b) => b.count - a.count);
-  }, [graph.data]);
-
-  /** Edge relation distribution straight from the backend graph. */
-  const relationDistribution = useMemo(() => {
-    if (!graph.data) return [];
-    const counts = new Map<string, number>();
-    for (const edge of graph.data.edges) {
-      counts.set(edge.relation, (counts.get(edge.relation) ?? 0) + 1);
-    }
-    return [...counts.entries()]
-      .map(([relation, count]) => ({ relation, count }))
-      .sort((a, b) => b.count - a.count);
-  }, [graph.data]);
-
-  if (summary.isLoading) return <PanelLoader label="Analyzing repository…" />;
-
-  if (summary.error) {
     return (
       <PanelError
         message={
-          summary.error instanceof Error
-            ? summary.error.message
-            : "Failed to load statistics."
+          error instanceof Error ? error.message : "Failed to load statistics."
         }
       />
     );
   }
 
-  const cards = Object.entries(summary.data ?? {}).filter(
-    ([, value]) => typeof value === "number"
-  );
+  if (!data) return null;
+
+  const nodeDistribution = Object.entries(data.charts.node_distribution)
+    .map(([type, count]) => ({ type, count }))
+    .sort((a, b) => b.count - a.count);
+
+  const relationDistribution = Object.entries(
+    data.charts.relationship_distribution
+  )
+    .map(([relation, count]) => ({ relation, count }))
+    .sort((a, b) => b.count - a.count);
+
+  const largestFiles = data.charts.largest_files.map((item) => ({
+    name: item.file.split("/").pop() ?? item.file,
+    full: item.file,
+    loc: item.loc,
+  }));
+
+  const mostCalled = data.charts.most_called_functions.map((item) => ({
+    name: item.function,
+    count: item.count,
+  }));
+
+  const mostImported = data.charts.most_imported_modules.map((item) => ({
+    name: item.module,
+    count: item.count,
+  }));
 
   return (
     <div className="h-full overflow-y-auto p-5">
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {cards.map(([key, value]) => (
+      {/* Metric cards */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+        {Object.entries(data.metrics).map(([key, value]) => (
           <div
             key={key}
             className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4"
           >
             <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-              {SUMMARY_LABELS[key] ?? key}
+              {METRIC_LABELS[key] ?? key}
             </p>
             <p className="mt-1.5 font-mono text-2xl font-semibold text-zinc-50">
-              {value?.toLocaleString()}
+              {value.toLocaleString()}
             </p>
           </div>
         ))}
       </div>
 
-      {/* Charts */}
       <div className="mt-5 grid grid-cols-1 gap-3 xl:grid-cols-2">
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
-          <h3 className="mb-4 text-xs font-medium uppercase tracking-wider text-zinc-500">
-            Graph nodes by type
-          </h3>
-          {graph.isLoading ? (
-            <div className="h-56 animate-pulse rounded-lg bg-zinc-900" />
-          ) : typeDistribution.length > 0 ? (
-            <ResponsiveContainer width="100%" height={224}>
-              <BarChart data={typeDistribution} barSize={28}>
-                <CartesianGrid stroke="#27272a" vertical={false} />
-                <XAxis
-                  dataKey="type"
-                  stroke="#52525b"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  stroke="#52525b"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  width={36}
-                />
-                <Tooltip
-                  cursor={{ fill: "rgba(255,255,255,0.03)" }}
-                  contentStyle={{
-                    background: "#09090b",
-                    border: "1px solid #27272a",
-                    borderRadius: 8,
-                    fontSize: 12,
-                  }}
-                  labelStyle={{ color: "#e4e4e7" }}
-                />
-                <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                  {typeDistribution.map((entry) => (
-                    <Cell key={entry.type} fill={nodeStyle(entry.type).border} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <p className="py-16 text-center text-xs text-zinc-600">
-              Graph data unavailable.
-            </p>
-          )}
-        </div>
+        <ChartCard title="Graph nodes by type">
+          <ResponsiveContainer width="100%" height={220}>
+            <BarChart data={nodeDistribution} barSize={28}>
+              <CartesianGrid stroke="#27272a" vertical={false} />
+              <XAxis
+                dataKey="type"
+                stroke="#52525b"
+                fontSize={11}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                stroke="#52525b"
+                fontSize={11}
+                tickLine={false}
+                axisLine={false}
+                width={40}
+              />
+              <Tooltip {...CHART_TOOLTIP} />
+              <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                {nodeDistribution.map((entry) => (
+                  <Cell key={entry.type} fill={nodeStyle(entry.type).border} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartCard>
 
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-4">
-          <h3 className="mb-4 text-xs font-medium uppercase tracking-wider text-zinc-500">
-            Relationships by kind
-          </h3>
-          {graph.isLoading ? (
-            <div className="h-56 animate-pulse rounded-lg bg-zinc-900" />
-          ) : relationDistribution.length > 0 ? (
-            <ResponsiveContainer width="100%" height={224}>
-              <BarChart
-                data={relationDistribution}
-                layout="vertical"
-                barSize={18}
-              >
-                <CartesianGrid stroke="#27272a" horizontal={false} />
-                <XAxis
-                  type="number"
-                  stroke="#52525b"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="relation"
-                  stroke="#52525b"
-                  fontSize={10}
-                  tickLine={false}
-                  axisLine={false}
-                  width={90}
-                />
-                <Tooltip
-                  cursor={{ fill: "rgba(255,255,255,0.03)" }}
-                  contentStyle={{
-                    background: "#09090b",
-                    border: "1px solid #27272a",
-                    borderRadius: 8,
-                    fontSize: 12,
-                  }}
-                  labelStyle={{ color: "#e4e4e7" }}
-                />
-                <Bar dataKey="count" fill="#10b981" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <p className="py-16 text-center text-xs text-zinc-600">
-              Graph data unavailable.
-            </p>
-          )}
-        </div>
+        <ChartCard title="Relationships by kind">
+          <ResponsiveContainer width="100%" height={220}>
+            <BarChart data={relationDistribution} layout="vertical" barSize={16}>
+              <CartesianGrid stroke="#27272a" horizontal={false} />
+              <XAxis
+                type="number"
+                stroke="#52525b"
+                fontSize={11}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                type="category"
+                dataKey="relation"
+                stroke="#52525b"
+                fontSize={10}
+                tickLine={false}
+                axisLine={false}
+                width={100}
+              />
+              <Tooltip {...CHART_TOOLTIP} />
+              <Bar dataKey="count" fill="#10b981" radius={[0, 4, 4, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartCard>
+
+        <ChartCard title="Largest files (LOC)">
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={largestFiles} layout="vertical" barSize={14}>
+              <CartesianGrid stroke="#27272a" horizontal={false} />
+              <XAxis
+                type="number"
+                stroke="#52525b"
+                fontSize={11}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                type="category"
+                dataKey="name"
+                stroke="#52525b"
+                fontSize={10}
+                tickLine={false}
+                axisLine={false}
+                width={130}
+              />
+              <Tooltip {...CHART_TOOLTIP} />
+              <Bar dataKey="loc" fill="#3b82f6" radius={[0, 4, 4, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartCard>
+
+        <ChartCard title="Most called functions">
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={mostCalled} layout="vertical" barSize={14}>
+              <CartesianGrid stroke="#27272a" horizontal={false} />
+              <XAxis
+                type="number"
+                stroke="#52525b"
+                fontSize={11}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                type="category"
+                dataKey="name"
+                stroke="#52525b"
+                fontSize={10}
+                tickLine={false}
+                axisLine={false}
+                width={130}
+              />
+              <Tooltip {...CHART_TOOLTIP} />
+              <Bar dataKey="count" fill="#14b8a6" radius={[0, 4, 4, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartCard>
+
+        <ChartCard title="Most imported modules">
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={mostImported} layout="vertical" barSize={14}>
+              <CartesianGrid stroke="#27272a" horizontal={false} />
+              <XAxis
+                type="number"
+                stroke="#52525b"
+                fontSize={11}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                type="category"
+                dataKey="name"
+                stroke="#52525b"
+                fontSize={10}
+                tickLine={false}
+                axisLine={false}
+                width={130}
+              />
+              <Tooltip {...CHART_TOOLTIP} />
+              <Bar dataKey="count" fill="#ec4899" radius={[0, 4, 4, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartCard>
       </div>
     </div>
   );

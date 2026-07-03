@@ -11,16 +11,28 @@ export interface CloneRepoRequest {
 export interface CloneRepoResponse {
   status: string;
   path: string;
+  repo_name?: string;
+  already_cloned?: boolean;
+  language?: string | null;
+  supported?: boolean;
+  message?: string;
 }
 
-/** GET /github/analyze/{repo_name} — repository summary counts. */
+/** GET /github/analyze/{repo_name} — repository summary. */
 export interface RepoSummary {
+  repository?: string;
+  language?: string | null;
+  supported?: boolean;
+  files?: number;
   functions?: number;
   classes?: number;
   imports?: number;
   calls?: number;
   variables?: number;
-  [key: string]: number | undefined;
+  decorators?: number;
+  attributes?: number;
+  lines_of_code?: number;
+  [key: string]: number | string | boolean | null | undefined;
 }
 
 export type AnalysisStatus =

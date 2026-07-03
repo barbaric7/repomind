@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useRepoGraph, useRepoTree } from "@/hooks/useRepoQueries";
+import { useRepoSearch } from "@/hooks/useRepoQueries";
+import { isUnsupportedLanguage } from "@/lib/api/client";
 import { PanelError, PanelLoader } from "@/components/shared/PanelState";
-import { nodeLabel, nodeStyle } from "@/components/graph/graph-utils";
-import type { TreeNode } from "@/types/tree";
+import { UnsupportedLanguage } from "@/components/shared/UnsupportedLanguage";
+import { nodeStyle } from "@/components/graph/graph-utils";
+import type { SearchResult } from "@/types/search";
 
 interface SearchPanelProps {
   repoName: string;
@@ -14,93 +16,62 @@ interface SearchPanelProps {
   onOpenFile: (path: string) => void;
 }
 
-interface SearchItem {
-  id: string;
-  label: string;
-  detail: string;
-  type: string;
-  filePath?: string;
-}
+const TABS = [
+  { label: "All", type: null },
+  { label: "Files", type: "file" },
+  { label: "Functions", type: "function" },
+  { label: "Classes", type: "class" },
+  { label: "Variables", type: "variable" },
+  { label: "Imports", type: "import" },
+] as const;
 
-const TABS = ["All", "Files", "Functions", "Classes", "Imports"] as const;
-type Tab = (typeof TABS)[number];
-
-const TAB_TYPE: Record<Exclude<Tab, "All">, string> = {
-  Files: "File",
-  Functions: "Function",
-  Classes: "Class",
-  Imports: "Import",
+/** Maps backend result types to graph node styles for the badges. */
+const TYPE_STYLE_KEY: Record<string, string> = {
+  function: "Function",
+  class: "Class",
+  variable: "Variable",
+  import: "Import",
+  decorator: "Function",
+  attribute: "Variable",
+  file: "File",
 };
 
-function flattenTree(nodes: TreeNode[], prefix = ""): string[] {
-  const paths: string[] = [];
-  for (const node of nodes) {
-    const path = prefix ? `${prefix}/${node.name}` : node.name;
-    if (node.type === "file") {
-      paths.push(path);
-    } else if (node.children) {
-      paths.push(...flattenTree(node.children, path));
-    }
+function resultDetail(result: SearchResult): string {
+  if (result.type === "function") {
+    const params = (result.parameters ?? []).join(", ");
+    const asyncPrefix = result.is_async ? "async " : "";
+    const owner = result.class_name ? `${result.class_name}.` : "";
+    return `${asyncPrefix}${owner}${result.name}(${params})`;
   }
-  return paths;
+  if (result.type === "class" && result.bases?.length) {
+    return `extends ${result.bases.join(", ")}`;
+  }
+  if (result.type === "import" && result.module) {
+    return `from ${result.module}`;
+  }
+  if (result.type === "file" && result.loc != null) {
+    return `${result.loc} lines`;
+  }
+  if (result.scope) return `${result.scope} scope`;
+  return "";
 }
 
-/**
- * Client-side filtering over data the backend already returned
- * (graph nodes + file tree). Swaps to GET /search when it lands.
- */
+/** Backed by GET /github/search — real symbol search with line numbers. */
 export function SearchPanel({ repoName, active, onOpenFile }: SearchPanelProps) {
-  const graph = useRepoGraph(repoName, active);
-  const tree = useRepoTree(repoName);
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<Tab>("All");
+  const [tab, setTab] = useState<(typeof TABS)[number]>(TABS[0]);
 
-  const items = useMemo<SearchItem[]>(() => {
-    const result: SearchItem[] = [];
+  const { data, isLoading, error } = useRepoSearch(
+    repoName,
+    query,
+    tab.type,
+    active
+  );
 
-    for (const path of flattenTree(tree.data ?? [])) {
-      result.push({
-        id: `file:${path}`,
-        label: path.split("/").pop() ?? path,
-        detail: path,
-        type: "File",
-        filePath: path,
-      });
-    }
-
-    for (const node of graph.data?.nodes ?? []) {
-      if (node.type === "File") continue; // already covered by the tree
-      result.push({
-        id: `graph:${node.id}`,
-        label: nodeLabel(node),
-        detail: node.name ? node.type : node.id,
-        type: node.type,
-      });
-    }
-
-    return result;
-  }, [tree.data, graph.data]);
-
-  const filtered = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
-    return items
-      .filter((item) => {
-        if (tab !== "All" && item.type !== TAB_TYPE[tab]) return false;
-        if (!trimmed) return true;
-        return (
-          item.label.toLowerCase().includes(trimmed) ||
-          item.detail.toLowerCase().includes(trimmed)
-        );
-      })
-      .slice(0, 100);
-  }, [items, query, tab]);
-
-  if (graph.isLoading || tree.isLoading) {
-    return <PanelLoader label="Indexing repository…" />;
-  }
-
-  if (graph.error && tree.error) {
-    return <PanelError message="Failed to load searchable data." />;
+  if (error && isUnsupportedLanguage(error)) {
+    return (
+      <UnsupportedLanguage language={error.language} message={error.message} />
+    );
   }
 
   return (
@@ -113,65 +84,80 @@ export function SearchPanel({ repoName, active, onOpenFile }: SearchPanelProps) 
             autoFocus
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search files, functions, classes, imports…"
+            placeholder="Search functions, classes, variables, imports, files…"
             className="w-full rounded-lg border border-zinc-800 bg-zinc-900/60 py-2.5 pl-10 pr-3 text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-emerald-600/50 focus:outline-none"
           />
         </div>
-        <div className="mt-2.5 flex gap-1">
+        <div className="mt-2.5 flex flex-wrap gap-1">
           {TABS.map((item) => (
             <button
-              key={item}
+              key={item.label}
               type="button"
               onClick={() => setTab(item)}
               className={cn(
                 "rounded-md px-2.5 py-1 text-xs transition-colors",
-                tab === item
+                tab.label === item.label
                   ? "bg-emerald-500/10 text-emerald-300"
                   : "text-zinc-500 hover:bg-zinc-900 hover:text-zinc-300"
               )}
             >
-              {item}
+              {item.label}
             </button>
           ))}
+          {data && (
+            <span className="ml-auto self-center text-[10px] text-zinc-600">
+              {data.total.toLocaleString()} result{data.total === 1 ? "" : "s"}
+            </span>
+          )}
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-2">
-        {filtered.length === 0 ? (
+        {isLoading && !data ? (
+          <PanelLoader label="Searching…" />
+        ) : error ? (
+          <PanelError
+            message={error instanceof Error ? error.message : "Search failed."}
+          />
+        ) : !data || data.results.length === 0 ? (
           <p className="py-12 text-center text-xs text-zinc-600">
             No results{query ? ` for “${query}”` : ""}.
           </p>
         ) : (
           <div className="space-y-1">
-            {filtered.map((item) => {
-              const style = nodeStyle(item.type);
+            {data.results.map((result, index) => {
+              const style = nodeStyle(
+                TYPE_STYLE_KEY[result.type] ?? "default"
+              );
+              const detail = resultDetail(result);
               return (
                 <button
-                  key={item.id}
+                  key={`${result.type}-${result.file}-${result.line}-${index}`}
                   type="button"
-                  onClick={() => item.filePath && onOpenFile(item.filePath)}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg border border-transparent px-3 py-2 text-left transition-colors",
-                    item.filePath
-                      ? "hover:border-zinc-800 hover:bg-zinc-900/60"
-                      : "cursor-default"
-                  )}
+                  onClick={() => onOpenFile(result.file)}
+                  className="flex w-full items-center gap-2.5 rounded-lg border border-transparent px-3 py-2 text-left transition-colors hover:border-zinc-800 hover:bg-zinc-900/60"
+                  title={`${result.file}:${result.line}`}
                 >
                   <span
-                    className="rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide"
+                    className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide"
                     style={{
                       background: style.bg,
                       color: style.text,
                       border: `1px solid ${style.border}40`,
                     }}
                   >
-                    {item.type}
+                    {result.type}
                   </span>
                   <span className="truncate font-mono text-xs text-zinc-200">
-                    {item.label}
+                    {result.name}
                   </span>
-                  <span className="ml-auto hidden max-w-[45%] truncate text-[10px] text-zinc-600 sm:block">
-                    {item.detail}
+                  {detail && (
+                    <span className="hidden truncate text-[10px] text-zinc-600 md:block">
+                      {detail}
+                    </span>
+                  )}
+                  <span className="ml-auto shrink-0 font-mono text-[10px] text-zinc-600">
+                    {result.file}:{result.line}
                   </span>
                 </button>
               );

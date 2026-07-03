@@ -96,16 +96,16 @@ export default function LandingPage() {
             className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-64 max-w-2xl rounded-full bg-emerald-500/[0.07] blur-3xl"
           />
           <div className="relative">
-            {/* <p className="mx-auto mb-5 inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3 py-1 text-xs text-zinc-400">
+            <p className="mx-auto mb-5 inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3 py-1 text-xs text-zinc-400">
               <Sparkles className="h-3 w-3 text-emerald-400" />
               AI-first repository intelligence
-            </p> */}
+            </p>
             <h1 className="mx-auto max-w-2xl text-balance text-4xl font-semibold tracking-tight text-zinc-50 sm:text-5xl">
               Understand any codebase in minutes, not weeks.
             </h1>
             <p className="mx-auto mt-4 max-w-xl text-pretty text-sm leading-relaxed text-zinc-400 sm:text-base">
               RepoMind transforms a GitHub repository into a structured
-              knowledge graph, browse the code, trace relationships and see
+              knowledge graph — browse the code, trace relationships and see
               the architecture at a glance.
             </p>
 
