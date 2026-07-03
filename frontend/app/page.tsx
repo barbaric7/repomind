@@ -3,12 +3,11 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  ArrowUpRight,
   Braces,
   FolderGit2,
-  GitBranch,
   Network,
   ScanSearch,
-  Sparkles,
 } from "lucide-react";
 import { RepoUrlForm } from "@/components/dashboard/RepoUrlForm";
 import { ErrorBanner } from "@/components/dashboard/ErrorBanner";
@@ -65,8 +64,8 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-zinc-950">
       {/* Navbar */}
-      <header className="sticky top-0 z-20 border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-6">
+      <header className="sticky top-0 z-20 border-b border-zinc-800/60 bg-zinc-950/80 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-6">
           <Link
             href="/"
             className="flex items-center gap-2 font-mono text-sm font-semibold tracking-tight text-zinc-50"
@@ -76,108 +75,110 @@ export default function LandingPage() {
             </span>
             RepoMind
           </Link>
-          <a
-            href="https://github.com/barbaric7/repomind"
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center gap-1.5 rounded-md border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-200"
-          >
-            <GitBranch className="h-3.5 w-3.5" />
-            GitHub
-          </a>
+
+          <nav className="flex items-center gap-1 text-[13px]">
+            <Link
+              href="/docs"
+              className="rounded-md px-3 py-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
+            >
+              Docs
+            </Link>
+            <Link
+              href="/about"
+              className="rounded-md px-3 py-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
+            >
+              About
+            </Link>
+            <a
+              href="https://github.com/barbaric7/repomind"
+              target="_blank"
+              rel="noreferrer"
+              className="ml-2 flex items-center gap-1 rounded-md px-3 py-1.5 text-zinc-400 transition-colors hover:text-zinc-100"
+            >
+              GitHub
+              <ArrowUpRight className="h-3 w-3" />
+            </a>
+          </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-6">
-        {/* Hero */}
-        <section className="relative pb-20 pt-24 text-center">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-64 max-w-2xl rounded-full bg-emerald-500/[0.07] blur-3xl"
-          />
-          <div className="relative">
-            <p className="mx-auto mb-5 inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/60 px-3 py-1 text-xs text-zinc-400">
-              <Sparkles className="h-3 w-3 text-emerald-400" />
-              AI-first repository intelligence
-            </p>
-            <h1 className="mx-auto max-w-2xl text-balance text-4xl font-semibold tracking-tight text-zinc-50 sm:text-5xl">
-              Understand any codebase in minutes, not weeks.
-            </h1>
-            <p className="mx-auto mt-4 max-w-xl text-pretty text-sm leading-relaxed text-zinc-400 sm:text-base">
-              RepoMind transforms a GitHub repository into a structured
-              knowledge graph — browse the code, trace relationships and see
-              the architecture at a glance.
-            </p>
+      <main className="mx-auto max-w-4xl px-6">
+        {/* Hero — left-aligned, editorial */}
+        <section className="pb-24 pt-28">
+          <p className="mb-6 font-mono text-xs tracking-widest text-emerald-400/80">
+            $ repomind analyze
+          </p>
+          <h1 className="max-w-xl text-balance text-4xl font-semibold leading-[1.1] tracking-tight text-zinc-50 sm:text-5xl">
+            Understand any codebase in minutes, not weeks.
+          </h1>
+          <p className="mt-5 max-w-lg text-pretty text-[15px] leading-relaxed text-zinc-400">
+            RepoMind transforms a GitHub repository into a structured
+            knowledge graph — browse the code, trace relationships and see
+            the architecture at a glance.
+          </p>
 
-            <div className="mx-auto mt-10 max-w-xl text-left">
-              <RepoUrlForm isLoading={isLoading} onSubmit={runAnalysis} />
-              {status === "error" && error && <ErrorBanner message={error} />}
-              <p className="mt-3 text-center text-xs text-zinc-600">
-                Try{" "}
-                <button
-                  type="button"
-                  onClick={() => runAnalysis("https://github.com/pallets/flask")}
-                  className="font-mono text-zinc-500 underline decoration-zinc-700 underline-offset-2 transition-colors hover:text-emerald-400"
-                >
-                  github.com/pallets/flask
-                </button>
-              </p>
-            </div>
+          <div className="mt-10 max-w-xl">
+            <RepoUrlForm isLoading={isLoading} onSubmit={runAnalysis} />
+            {status === "error" && error && <ErrorBanner message={error} />}
+            <p className="mt-3 text-xs text-zinc-600">
+              Try{" "}
+              <button
+                type="button"
+                onClick={() => runAnalysis("https://github.com/pallets/flask")}
+                className="font-mono text-zinc-500 underline decoration-zinc-700 underline-offset-2 transition-colors hover:text-emerald-400"
+              >
+                github.com/pallets/flask
+              </button>
+            </p>
           </div>
         </section>
 
-        {/* Features */}
-        <section className="border-t border-zinc-900 py-16">
-          <h2 className="mb-8 text-center text-xs font-medium uppercase tracking-widest text-zinc-500">
-            What RepoMind does
-          </h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {/* Features — clean divided list, no cards */}
+        <section className="border-t border-zinc-800/60 py-20">
+          <div className="grid grid-cols-1 gap-x-16 gap-y-12 sm:grid-cols-2">
             {FEATURES.map((feature) => {
               const Icon = feature.icon;
               return (
-                <div
-                  key={feature.title}
-                  className="group rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-5 transition-colors hover:border-zinc-700"
-                >
-                  <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-400">
-                    <Icon className="h-4 w-4" />
+                <div key={feature.title} className="flex gap-4">
+                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400/90" />
+                  <div>
+                    <h3 className="text-sm font-medium text-zinc-100">
+                      {feature.title}
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-zinc-500">
+                      {feature.description}
+                    </p>
                   </div>
-                  <h3 className="text-sm font-medium text-zinc-100">
-                    {feature.title}
-                  </h3>
-                  <p className="mt-1.5 text-sm leading-relaxed text-zinc-500">
-                    {feature.description}
-                  </p>
                 </div>
               );
             })}
           </div>
         </section>
 
-        {/* How it works */}
-        <section className="border-t border-zinc-900 py-16">
-          <h2 className="mb-8 text-center text-xs font-medium uppercase tracking-widest text-zinc-500">
-            How it works
-          </h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {/* How it works — compact numbered rows */}
+        <section className="border-t border-zinc-800/60 py-20">
+          <div className="space-y-0 divide-y divide-zinc-800/60">
             {STEPS.map((item) => (
               <div
                 key={item.step}
-                className="rounded-xl border border-zinc-800/80 bg-zinc-900/40 p-5"
+                className="flex items-baseline gap-6 py-5 first:pt-0 last:pb-0"
               >
-                <span className="font-mono text-xs text-emerald-400">
+                <span className="font-mono text-xs text-emerald-400/80">
                   {item.step}
                 </span>
-                <h3 className="mt-2 text-sm font-medium text-zinc-100">
-                  {item.title}
-                </h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-zinc-500">
-                  {item.description}
-                </p>
+                <div className="flex flex-1 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+                  <h3 className="text-sm font-medium text-zinc-100">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-zinc-500 sm:text-right">
+                    {item.description}
+                  </p>
+                </div>
               </div>
             ))}
           </div>
-          <div className="mt-10 flex justify-center">
+
+          <div className="mt-14">
             <a
               href="#top"
               onClick={(e) => {
@@ -193,9 +194,25 @@ export default function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-zinc-900">
-        <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-2 px-6 py-6 text-xs text-zinc-600 sm:flex-row">
+      <footer className="border-t border-zinc-800/60">
+        <div className="mx-auto flex max-w-4xl flex-col items-start justify-between gap-3 px-6 py-8 text-xs text-zinc-600 sm:flex-row sm:items-center">
           <span className="font-mono">RepoMind</span>
+          <div className="flex items-center gap-5">
+            <Link href="/docs" className="transition-colors hover:text-zinc-400">
+              Docs
+            </Link>
+            <Link href="/about" className="transition-colors hover:text-zinc-400">
+              About
+            </Link>
+            <a
+              href="https://github.com/barbaric7/repomind"
+              target="_blank"
+              rel="noreferrer"
+              className="transition-colors hover:text-zinc-400"
+            >
+              GitHub
+            </a>
+          </div>
           <span>Repository intelligence, powered by knowledge graphs.</span>
         </div>
       </footer>
