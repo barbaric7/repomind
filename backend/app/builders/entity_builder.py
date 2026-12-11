@@ -63,13 +63,14 @@ class EntityBuilder:
         node: Node,
         language: str,
         file_path: str | Path,
+        function_node: Node | None = None,
     ) -> FunctionEntity:
 
         parameters = []
         class_name = None
         return_type = None
 
-        function_node = node.parent
+        function_node = function_node or node.parent
 
         if function_node is not None:
 
@@ -78,15 +79,18 @@ class EntityBuilder:
             if parameters_node is not None:
                 for child in parameters_node.named_children:
 
-                    if child.type == "identifier":
+                    if child.type in ("identifier", "shorthand_property_identifier_pattern"):
                         parameters.append(child.text.decode("utf-8"))
 
                     elif child.type == "typed_parameter":
-
                         name_node = child.child_by_field_name("name")
-
                         if name_node is not None:
                             parameters.append(name_node.text.decode("utf-8"))
+
+                    elif child.type == "required_parameter":
+                        pattern = child.child_by_field_name("pattern")
+                        if pattern is not None:
+                            parameters.append(pattern.text.decode("utf-8"))
 
             return_node = function_node.child_by_field_name("return_type")
 
@@ -97,7 +101,7 @@ class EntityBuilder:
 
         while parent is not None:
 
-            if parent.type == "class_definition":
+            if parent.type in ("class_definition", "class_declaration"):
 
                 class_node = parent.child_by_field_name("name")
 
@@ -112,12 +116,14 @@ class EntityBuilder:
         is_async = False
 
         if function_node is not None:
-            docstring = _extract_docstring(
-                function_node.child_by_field_name("body")
-            )
 
-            # async def -> first child token is "async"
+            if language == "python":
+                docstring = _extract_docstring(
+                    function_node.child_by_field_name("body")
+                )
+
             first_child = function_node.child(0)
+
             if first_child is not None and first_child.type == "async":
                 is_async = True
 
@@ -147,20 +153,39 @@ class EntityBuilder:
 
         class_node = node.parent
 
-        if class_node is not None and class_node.type == "class_definition":
+        if class_node is not None:
 
-            superclasses = class_node.child_by_field_name("superclasses")
+            if language == "python" and class_node.type == "class_definition":
 
-            if superclasses is not None:
-                for child in superclasses.named_children:
-                    if child.type in ("identifier", "attribute"):
-                        bases.append(
-                            child.text.decode("utf-8", errors="replace")
-                        )
+                superclasses = class_node.child_by_field_name("superclasses")
 
-            docstring = _extract_docstring(
-                class_node.child_by_field_name("body")
-            )
+                if superclasses is not None:
+                    for child in superclasses.named_children:
+                        if child.type in ("identifier", "attribute"):
+                            bases.append(
+                                child.text.decode("utf-8", errors="replace")
+                            )
+
+                docstring = _extract_docstring(
+                    class_node.child_by_field_name("body")
+                )
+
+            elif language == "javascript" and class_node.type == "class_declaration":
+
+                heritage = next(
+                    (
+                        child for child in class_node.named_children
+                        if child.type == "class_heritage"
+                    ),
+                    None,
+                )
+
+                if heritage is not None:
+                    for child in heritage.named_children:
+                        if child.type == "identifier":
+                            bases.append(
+                                child.text.decode("utf-8", errors="replace")
+                            )
 
         is_enum = any(
             base in ENUM_BASES or base.split(".")[-1] in ENUM_BASES
@@ -178,6 +203,7 @@ class EntityBuilder:
             docstring=docstring,
             is_enum=is_enum,
         )
+
 
     @staticmethod
     def build_attribute(
