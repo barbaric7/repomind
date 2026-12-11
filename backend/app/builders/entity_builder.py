@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 from tree_sitter import Node
@@ -10,11 +11,12 @@ from app.entities.import_entity import ImportEntity
 from app.entities.variable_entity import VariableEntity
 from app.entities.decorator_entity import DecoratorEntity
 
+
 ENUM_BASES = {"Enum", "IntEnum", "StrEnum", "IntFlag", "Flag", "enum.Enum"}
 
 
 def _string_node_text(string_node: Node) -> str | None:
-    """Extracts the inner text of a tree-sitter python `string` node."""
+    """Extract the inner text of a Tree-sitter Python string node."""
 
     contents = [
         child.text.decode("utf-8", errors="replace")
@@ -25,35 +27,92 @@ def _string_node_text(string_node: Node) -> str | None:
     if contents:
         return "".join(contents).strip()
 
-    # Fallback: strip quotes manually.
     text = string_node.text.decode("utf-8", errors="replace")
+
     for quote in ('"""', "'''", '"', "'"):
         start = text.find(quote)
+
         if start != -1 and text.endswith(quote) and len(text) > 2 * len(quote):
-            return text[start + len(quote) : -len(quote)].strip()
+            return text[start + len(quote):-len(quote)].strip()
 
     return text.strip() or None
 
 
 def _extract_docstring(body_node: Node | None) -> str | None:
-    """Returns the docstring of a function/class body, if present."""
+    """Return the docstring of a function or class body, if present."""
 
     if body_node is None or body_node.named_child_count == 0:
         return None
 
     first = body_node.named_children[0]
 
-    # Grammar variants: the docstring may be a bare `string` or an
-    # `expression_statement` wrapping one.
     if first.type == "string":
         return _string_node_text(first)
 
     if first.type == "expression_statement" and first.named_child_count > 0:
         expr = first.named_children[0]
+
         if expr.type == "string":
             return _string_node_text(expr)
 
     return None
+
+
+def _extract_class_bases(class_node: Node) -> list[str]:
+    """Extract JavaScript/TypeScript class inheritance."""
+
+    bases = []
+
+    # Both grammars represent inheritance using class_heritage.
+    # JavaScript commonly has a direct identifier child.
+    # TypeScript commonly wraps the base in an extends_clause.
+    heritage_node = next(
+        (
+            child
+            for child in class_node.named_children
+            if child.type == "class_heritage"
+        ),
+        None,
+    )
+
+    if heritage_node is None:
+        return bases
+
+    for child in heritage_node.named_children:
+
+        if child.type == "extends_clause":
+            value_node = child.child_by_field_name("value")
+
+            if value_node is not None:
+                bases.append(
+                    value_node.text.decode("utf-8", errors="replace")
+                )
+            else:
+                # Fallback for grammar variants.
+                for descendant in child.named_children:
+                    if descendant.type in (
+                        "identifier",
+                        "type_identifier",
+                        "member_expression",
+                        "nested_type_identifier",
+                        "generic_type",
+                    ):
+                        bases.append(
+                            descendant.text.decode("utf-8", errors="replace")
+                        )
+                        break
+
+        elif child.type in (
+            "identifier",
+            "type_identifier",
+            "member_expression",
+            "nested_type_identifier",
+        ):
+            bases.append(
+                child.text.decode("utf-8", errors="replace")
+            )
+
+    return bases
 
 
 class EntityBuilder:
@@ -79,16 +138,21 @@ class EntityBuilder:
             if parameters_node is not None:
                 for child in parameters_node.named_children:
 
-                    if child.type in ("identifier", "shorthand_property_identifier_pattern"):
+                    if child.type in (
+                        "identifier",
+                        "shorthand_property_identifier_pattern",
+                    ):
                         parameters.append(child.text.decode("utf-8"))
 
                     elif child.type == "typed_parameter":
                         name_node = child.child_by_field_name("name")
+
                         if name_node is not None:
                             parameters.append(name_node.text.decode("utf-8"))
 
                     elif child.type == "required_parameter":
                         pattern = child.child_by_field_name("pattern")
+
                         if pattern is not None:
                             parameters.append(pattern.text.decode("utf-8"))
 
@@ -102,11 +166,10 @@ class EntityBuilder:
         while parent is not None:
 
             if parent.type in ("class_definition", "class_declaration"):
+                class_name_node = parent.child_by_field_name("name")
 
-                class_node = parent.child_by_field_name("name")
-
-                if class_node is not None:
-                    class_name = class_node.text.decode("utf-8")
+                if class_name_node is not None:
+                    class_name = class_name_node.text.decode("utf-8")
 
                 break
 
@@ -151,16 +214,23 @@ class EntityBuilder:
         bases: list[str] = []
         docstring = None
 
-        class_node = node.parent
+        # Find the actual class declaration.
+        class_node = node
+
+        while class_node is not None and class_node.type not in (
+            "class_definition",
+            "class_declaration",
+        ):
+            class_node = class_node.parent
 
         if class_node is not None:
 
-            if language == "python" and class_node.type == "class_definition":
-
+            if language == "python":
                 superclasses = class_node.child_by_field_name("superclasses")
 
                 if superclasses is not None:
                     for child in superclasses.named_children:
+
                         if child.type in ("identifier", "attribute"):
                             bases.append(
                                 child.text.decode("utf-8", errors="replace")
@@ -170,22 +240,8 @@ class EntityBuilder:
                     class_node.child_by_field_name("body")
                 )
 
-            elif language == "javascript" and class_node.type == "class_declaration":
-
-                heritage = next(
-                    (
-                        child for child in class_node.named_children
-                        if child.type == "class_heritage"
-                    ),
-                    None,
-                )
-
-                if heritage is not None:
-                    for child in heritage.named_children:
-                        if child.type == "identifier":
-                            bases.append(
-                                child.text.decode("utf-8", errors="replace")
-                            )
+            elif language in ("javascript", "typescript"):
+                bases = _extract_class_bases(class_node)
 
         is_enum = any(
             base in ENUM_BASES or base.split(".")[-1] in ENUM_BASES
@@ -203,7 +259,6 @@ class EntityBuilder:
             docstring=docstring,
             is_enum=is_enum,
         )
-
 
     @staticmethod
     def build_attribute(
@@ -268,14 +323,13 @@ class EntityBuilder:
             start_line=node.start_point.row + 1,
             end_line=node.end_point.row + 1,
         )
-    
 
     @staticmethod
     def build_decorator(
         node: Node,
         target: str,
         file_path: str | Path,
-    ):
+    ) -> DecoratorEntity:
 
         return DecoratorEntity(
             id=DecoratorEntity.generate_id(),

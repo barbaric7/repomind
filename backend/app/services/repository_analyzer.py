@@ -9,7 +9,9 @@ IGNORED_DIRECTORIES = {
 }
 
 SUPPORTED_EXTENSIONS = {
-    ".py", ".js", ".jsx", ".mjs", ".cjs",
+    ".py",
+    ".js", ".jsx", ".mjs", ".cjs",
+    ".ts", ".tsx",
 }
 
 
