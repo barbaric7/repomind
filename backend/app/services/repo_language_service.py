@@ -9,7 +9,7 @@ from pathlib import Path
 
 from app.services.language_service import EXTENSION_MAP
 
-SUPPORTED_LANGUAGES = {"python"}
+SUPPORTED_LANGUAGES = {"python", "javascript"}
 
 # Extra languages we can *detect* (to name them in the "coming soon"
 # message) even though we can't parse them yet.

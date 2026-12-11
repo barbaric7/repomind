@@ -1,10 +1,15 @@
+
 from pathlib import Path
 
-from app.parsers.python.parser import PythonParser
+from app.parsers.parser_factory import ParserFactory
 
 IGNORED_DIRECTORIES = {
     ".git", "node_modules", ".venv", "venv", "__pycache__",
     "dist", "build", ".tox", ".mypy_cache", "vendor",
+}
+
+SUPPORTED_EXTENSIONS = {
+    ".py", ".js", ".jsx", ".mjs", ".cjs",
 }
 
 
@@ -15,11 +20,9 @@ def _is_ignored(path: Path) -> bool:
 class RepositoryAnalyzer:
 
     @staticmethod
-    def analyze_python_repository(repo_path: str | Path):
+    def analyze_repository(repo_path: str | Path):
 
         repo_path = Path(repo_path)
-
-        parser = PythonParser()
 
         result = {
             "functions": [],
@@ -29,18 +32,28 @@ class RepositoryAnalyzer:
             "variables": [],
             "decorators": [],
             "attributes": [],
-            "files": [],  # per-file metadata: path, loc, docstring
+            "files": [],
         }
 
-        for file_path in repo_path.rglob("*.py"):
+        for file_path in repo_path.rglob("*"):
+
+            if not file_path.is_file():
+                continue
+
+            if file_path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+                continue
 
             if _is_ignored(file_path.relative_to(repo_path)):
+                continue
+
+            parser = ParserFactory.get_parser(file_path)
+
+            if parser is None:
                 continue
 
             try:
                 tree = parser.parse(file_path)
             except Exception:
-                # A single unreadable file should never sink the analysis.
                 continue
 
             result["functions"].extend(
@@ -55,21 +68,15 @@ class RepositoryAnalyzer:
                 parser.extract_imports(tree, file_path)
             )
 
-            result["calls"].extend(
-                parser.extract_calls(tree, file_path)
-            )
+            if hasattr(parser, "extract_calls"):
+                result["calls"].extend(
+                    parser.extract_calls(tree, file_path)
+                )
 
-            result["variables"].extend(
-                parser.extract_variables(tree, file_path)
-            )
-
-            result["decorators"].extend(
-                parser.extract_decorators(tree, file_path)
-            )
-
-            result["attributes"].extend(
-                parser.extract_attributes(tree, file_path)
-            )
+            for feature in ("variables", "decorators", "attributes"):
+                method = getattr(parser, f"extract_{feature}", None)
+                if method is not None:
+                    result[feature].extend(method(tree, file_path))
 
             try:
                 loc = len(
@@ -80,12 +87,23 @@ class RepositoryAnalyzer:
             except OSError:
                 loc = 0
 
-            result["files"].append(
-                {
-                    "path": str(file_path),
-                    "loc": loc,
-                    "docstring": parser.extract_module_docstring(tree),
-                }
+            docstring_method = getattr(
+                parser, "extract_module_docstring", None
             )
 
+            result["files"].append({
+                "path": str(file_path),
+                "loc": loc,
+                "docstring": (
+                    docstring_method(tree)
+                    if docstring_method is not None
+                    else None
+                ),
+            })
+
         return result
+
+    @staticmethod
+    def analyze_python_repository(repo_path: str | Path):
+        # Backward compatibility for existing callers.
+        return RepositoryAnalyzer.analyze_repository(repo_path)

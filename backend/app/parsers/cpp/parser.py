@@ -1,7 +1,6 @@
 from pathlib import Path
 
-from app.parsers.base_parser import BaseParser
-
+from app.parsers.base.base_parser import BaseParser
 
 class CppParser(BaseParser):
 

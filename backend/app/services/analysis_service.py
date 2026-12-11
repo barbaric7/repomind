@@ -32,7 +32,7 @@ class AnalysisService:
 
     @classmethod
     def ensure_supported(cls, repo_name: str) -> dict:
-        """Raises UnsupportedLanguage unless the repo is Python."""
+        """Raises UnsupportedLanguage unless the repository language is supported."""
 
         info = cls.get_language(repo_name)
 
@@ -52,7 +52,7 @@ class AnalysisService:
             path = repository_path(repo_name)
             try:
                 cls._analysis_cache[repo_name] = (
-                    RepositoryAnalyzer.analyze_python_repository(path)
+                    RepositoryAnalyzer.analyze_repository(path)
                 )
             except Exception as exc:
                 raise AnalysisFailed(

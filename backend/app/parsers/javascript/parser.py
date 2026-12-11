@@ -15,7 +15,6 @@ class JavaScriptParser(BaseParser):
 
     def __init__(self):
         self.language = get_language("javascript")
-
         self.parser = Parser()
         self.parser.language = self.language
 
@@ -23,18 +22,19 @@ class JavaScriptParser(BaseParser):
         source = file_path.read_bytes()
         return self.parser.parse(source)
 
+    # --------------------------------------------------
+    # FUNCTIONS
+    # --------------------------------------------------
+
     def extract_functions(self, tree, file_path: Path):
-
         query = QueryLoader.load("javascript", "functions")
-
         captures = QueryExecutor.execute(
-            self.language,
-            tree,
-            query,
+            self.language, tree, query
         )
 
         functions = []
 
+        # Function declarations and class methods
         for node in captures.get("function.name", []):
             functions.append(
                 EntityBuilder.build_function(
@@ -44,29 +44,41 @@ class JavaScriptParser(BaseParser):
                 )
             )
 
-        arrow_names = captures.get("function.arrow.name", [])
-        arrow_nodes = captures.get("function.arrow", [])
+        # Arrow functions: pair each variable name with its own node
+        def visit(node):
+            if node.type == "variable_declarator":
+                name_node = node.child_by_field_name("name")
+                value_node = node.child_by_field_name("value")
 
-        for name_node, arrow_node in zip(arrow_names, arrow_nodes):
-            functions.append(
-                EntityBuilder.build_function(
-                    node=name_node,
-                    language="javascript",
-                    file_path=file_path,
-                    function_node=arrow_node,
-                )
-            )
+                if (
+                    name_node is not None
+                    and value_node is not None
+                    and value_node.type == "arrow_function"
+                ):
+                    functions.append(
+                        EntityBuilder.build_function(
+                            node=name_node,
+                            language="javascript",
+                            file_path=file_path,
+                            function_node=value_node,
+                        )
+                    )
+
+            for child in node.named_children:
+                visit(child)
+
+        visit(tree.root_node)
 
         return functions
 
+    # --------------------------------------------------
+    # CLASSES
+    # --------------------------------------------------
+
     def extract_classes(self, tree, file_path: Path):
-
         query = QueryLoader.load("javascript", "classes")
-
         captures = QueryExecutor.execute(
-            self.language,
-            tree,
-            query,
+            self.language, tree, query
         )
 
         classes = []
@@ -82,112 +94,97 @@ class JavaScriptParser(BaseParser):
 
         return classes
 
-    def extract_imports(self, tree, file_path: Path):
+    # --------------------------------------------------
+    # IMPORTS
+    # --------------------------------------------------
 
+    def extract_imports(self, tree, file_path: Path):
         imports = []
+
+        def add_import(module, symbol=None, alias=None):
+            imports.append(
+                ImportEntity(
+                    id=ImportEntity.generate_id(),
+                    module=module,
+                    symbol=symbol,
+                    alias=alias,
+                    is_relative=module.startswith("."),
+                    level=0,
+                    file_path=str(file_path),
+                )
+            )
 
         def visit(node):
 
             if node.type == "import_statement":
-
                 source = node.child_by_field_name("source")
 
                 if source is None:
                     return
 
-                module = source.text.decode(
-                    "utf-8", errors="replace"
-                ).strip("'\"")
+                module = source.text.decode("utf-8").strip("'\"")
 
                 import_clause = next(
                     (
-                        child for child in node.named_children
+                        child
+                        for child in node.named_children
                         if child.type == "import_clause"
                     ),
                     None,
                 )
 
+                # Side-effect import
                 if import_clause is None:
-                    imports.append(
-                        ImportEntity(
-                            id=ImportEntity.generate_id(),
-                            module=module,
-                            symbol=None,
-                            alias=None,
-                            is_relative=module.startswith("."),
-                            level=0,
-                            file_path=str(file_path),
-                        )
-                    )
+                    add_import(module)
                     return
 
                 for specifier in import_clause.named_children:
 
+                    # Default import
                     if specifier.type == "identifier":
-                        imports.append(
-                            ImportEntity(
-                                id=ImportEntity.generate_id(),
-                                module=module,
-                                symbol="default",
-                                alias=specifier.text.decode("utf-8"),
-                                is_relative=module.startswith("."),
-                                level=0,
-                                file_path=str(file_path),
-                            )
+                        add_import(
+                            module,
+                            symbol="default",
+                            alias=specifier.text.decode("utf-8"),
                         )
 
+                    # Namespace import
                     elif specifier.type == "namespace_import":
-
                         alias_node = next(
                             (
-                                child for child in specifier.named_children
+                                child
+                                for child in specifier.named_children
                                 if child.type == "identifier"
                             ),
                             None,
                         )
 
-                        imports.append(
-                            ImportEntity(
-                                id=ImportEntity.generate_id(),
-                                module=module,
+                        if alias_node is not None:
+                            add_import(
+                                module,
                                 symbol="*",
-                                alias=(
-                                    alias_node.text.decode("utf-8")
-                                    if alias_node else None
-                                ),
-                                is_relative=module.startswith("."),
-                                level=0,
-                                file_path=str(file_path),
+                                alias=alias_node.text.decode("utf-8"),
                             )
-                        )
 
+                    # Named imports
                     elif specifier.type == "named_imports":
-
                         for item in specifier.named_children:
-
                             if item.type != "import_specifier":
                                 continue
 
                             name_node = item.child_by_field_name("name")
                             alias_node = item.child_by_field_name("alias")
 
-                            if name_node is None:
-                                continue
-
-                            imports.append(
-                                ImportEntity(
-                                    id=ImportEntity.generate_id(),
-                                    module=module,
+                            if name_node is not None:
+                                add_import(
+                                    module,
                                     symbol=name_node.text.decode("utf-8"),
                                     alias=(
                                         alias_node.text.decode("utf-8")
-                                        if alias_node else None
+                                        if alias_node is not None
+                                        else None
                                     ),
-                                    is_relative=module.startswith("."),
-                                    level=0,
-                                    file_path=str(file_path),
                                 )
-                            )
 
             for child in node.named_children:
                 visit(child)
@@ -196,37 +193,43 @@ class JavaScriptParser(BaseParser):
 
         return imports
 
-    def extract_calls(self, tree, file_path: Path):
+    # --------------------------------------------------
+    # FUNCTION CALLS
+    # --------------------------------------------------
 
+    def extract_calls(self, tree, file_path: Path):
         calls = []
 
         def visit(node, current_function=None):
 
-            if node.type in ("function_declaration", "method_definition"):
-
+            if node.type in (
+                "function_declaration",
+                "method_definition",
+            ):
                 name_node = node.child_by_field_name("name")
 
                 if name_node is not None:
                     current_function = name_node.text.decode("utf-8")
 
             elif node.type == "variable_declarator":
+                value_node = node.child_by_field_name("value")
+                name_node = node.child_by_field_name("name")
 
-                value = node.child_by_field_name("value")
-                name = node.child_by_field_name("name")
-
-                if value is not None and value.type == "arrow_function":
-                    if name is not None:
-                        current_function = name.text.decode("utf-8")
+                if (
+                    value_node is not None
+                    and value_node.type == "arrow_function"
+                    and name_node is not None
+                ):
+                    current_function = name_node.text.decode("utf-8")
 
             elif node.type == "call_expression" and current_function:
+                function_node = node.child_by_field_name("function")
 
-                function = node.child_by_field_name("function")
-
-                if function is not None:
+                if function_node is not None:
                     calls.append(
                         EntityBuilder.build_call(
                             caller=current_function,
-                            callee=function.text.decode("utf-8"),
+                            callee=function_node.text.decode("utf-8"),
                             file_path=file_path,
                         )
                     )
