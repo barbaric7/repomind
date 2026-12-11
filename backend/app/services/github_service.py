@@ -1,6 +1,7 @@
 import re
 import shutil
 import stat
+import os
 from pathlib import Path
 
 from git import GitCommandError, Repo
@@ -12,8 +13,9 @@ from app.core.exceptions import (
     RepositoryNotFound,
 )
 
-BASE_DIR = Path(__file__).resolve().parent.parent.parent
-REPOS_DIR = BASE_DIR / "repos"
+DATA_DIR = Path(os.getenv("REPOMIND_DATA_DIR", "./data"))
+REPOS_DIR = DATA_DIR / "repos"
+REPOS_DIR.mkdir(parents=True, exist_ok=True)
 
 GITHUB_URL_PATTERN = re.compile(
     r"^https://github\.com/"
